@@ -1,8 +1,5 @@
 import { ChangeEvent, DragEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FFmpeg as FFmpegType } from '@ffmpeg/ffmpeg';
-import ffmpegCoreURL from '@ffmpeg/core?url';
-import ffmpegWasmURL from '@ffmpeg/core/wasm?url';
-import ffmpegWorkerURL from '@ffmpeg/ffmpeg/worker?url';
 import { fetchFile } from '@ffmpeg/util';
 import CropModal from './components/CropModal';
 import './styles/app.css';
@@ -122,11 +119,8 @@ const App = () => {
     }
     if (!isFfmpegLoaded) {
       setStatusMessage('FFmpeg を読み込み中…（初回は時間がかかります）');
-      await ffmpegRef.current.load({
-        coreURL: ffmpegCoreURL,
-        wasmURL: ffmpegWasmURL,
-        classWorkerURL: ffmpegWorkerURL
-      });
+      // Allow @ffmpeg/ffmpeg to fetch core assets from its CDN to keep the static bundle small.
+      await ffmpegRef.current.load();
       setIsFfmpegLoaded(true);
     }
     return ffmpegRef.current;
@@ -555,6 +549,7 @@ const App = () => {
       <header className="app__header">
         <h1>Sora2 カメオ用ショート動画作成アプリ</h1>
         <p>最大 10 枚の画像を 11:20 でトリミングし、合計 3 秒の MP4 スライドショーを生成します。</p>
+        <p>アップロードした画像・音声はブラウザ内だけで処理され、サーバーには送信されません。</p>
       </header>
 
       <section
