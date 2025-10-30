@@ -380,8 +380,8 @@ const App = () => {
     setErrorMessage(null);
     setStatusMessage('動画を作成しています…');
 
-    const hasAudio = Boolean(audioFile);
-    const audioOutputName = 'audio-trimmed.m4a';
+    const userProvidedAudio = Boolean(audioFile);
+    const audioOutputName = userProvidedAudio ? 'audio-trimmed.m4a' : 'audio-silent.m4a';
     const outputVideoName = 'output.mp4';
     let audioInputName: string | null = null;
 
@@ -405,7 +405,7 @@ const App = () => {
       } catch {
         /* noop */
       }
-      if (hasAudio) {
+      if (userProvidedAudio) {
         try {
           await ffmpeg.deleteFile(audioOutputName);
         } catch {
@@ -427,7 +427,7 @@ const App = () => {
 
       await ffmpeg.writeFile('slideshow.ffconcat', new TextEncoder().encode(lines.join('\n')));
 
-      if (hasAudio && audioFile && audioDuration !== null && audioTrimEnd !== null) {
+      if (userProvidedAudio && audioFile && audioDuration !== null && audioTrimEnd !== null) {
         setStatusMessage('音声を処理しています…');
         const extensionMatch = /\.([a-zA-Z0-9]+)$/.exec(audioFile.name);
         const extension = extensionMatch ? extensionMatch[1].toLowerCase() : 'dat';
@@ -455,9 +455,26 @@ const App = () => {
         }
         audioCommand.push('-i', audioInputName, '-c:a', 'aac', '-b:a', '192k', audioOutputName);
         await ffmpeg.exec(audioCommand);
+      } else {
+        setStatusMessage('無音トラックを生成しています…');
+        const silentCommand = [
+          '-y',
+          '-f',
+          'lavfi',
+          '-i',
+          'anullsrc=channel_layout=stereo:sample_rate=48000',
+          '-t',
+          TOTAL_DURATION_SECONDS.toFixed(3),
+          '-c:a',
+          'aac',
+          '-b:a',
+          '192k',
+          audioOutputName
+        ];
+        await ffmpeg.exec(silentCommand);
       }
 
-      setStatusMessage(hasAudio ? '映像と音声を結合中…' : 'エンコード中…');
+      setStatusMessage('映像と音声を結合中…');
       const command = [
         '-y',
         '-safe',
@@ -468,9 +485,7 @@ const App = () => {
         'slideshow.ffconcat'
       ];
 
-      if (hasAudio) {
-        command.push('-i', audioOutputName);
-      }
+      command.push('-i', audioOutputName);
 
       command.push(
         '-vf',
@@ -483,11 +498,7 @@ const App = () => {
         'faststart'
       );
 
-      if (hasAudio) {
-        command.push('-map', '0:v:0', '-map', '1:a:0', '-c:a', 'copy', '-shortest');
-      } else {
-        command.push('-an');
-      }
+      command.push('-map', '0:v:0', '-map', '1:a:0', '-c:a', 'copy', '-shortest');
 
       command.push(outputVideoName);
 
@@ -514,20 +525,18 @@ const App = () => {
         error instanceof Error ? error.message : '動画の作成中に予期せぬエラーが発生しました。'
       );
     } finally {
-      if (hasAudio) {
-        const ffmpeg = ffmpegRef.current;
-        if (ffmpeg) {
+      const ffmpeg = ffmpegRef.current;
+      if (ffmpeg) {
+        try {
+          await ffmpeg.deleteFile(audioOutputName);
+        } catch {
+          /* noop */
+        }
+        if (audioInputName) {
           try {
-            await ffmpeg.deleteFile(audioOutputName);
+            await ffmpeg.deleteFile(audioInputName);
           } catch {
             /* noop */
-          }
-          if (audioInputName) {
-            try {
-              await ffmpeg.deleteFile(audioInputName);
-            } catch {
-              /* noop */
-            }
           }
         }
       }
